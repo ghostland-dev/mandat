@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: If you use this software, please cite it as below.
+title: "Mandat: verifiable permissions for AI agents"
+abstract: >-
+  A Go gateway that requires a signed, attenuating mandate before an AI agent
+  may call a tool, taints sessions that have read untrusted data, and records
+  tamper-evident receipts. Prototype, not audited, and not yet measured on a
+  public prompt-injection benchmark.
+authors:
+  - family-names: MOUYAHADA
+    given-names: Ismail
+    website: https://www.ismail-mouyahada.com
+version: 0.1.0
+date-released: 2026-12-06
+license: Apache-2.0
+repository-code: https://github.com/ghostland-dev/mandat
+url: https://ghostland-dev.github.io/mandat/
+keywords:
+  - ai-agents
+  - authorization
+  - prompt-injection
+  - capabilities
