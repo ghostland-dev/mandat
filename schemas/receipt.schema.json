@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ghostland-dev/mandat/schemas/receipt.schema.json",
+  "title": "Receipt",
+  "description": "One signed decision. Parameters are not stored. Prev links this receipt to the previous hash, and the signature covers the receipt with sig cleared.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "seq",
+    "time",
+    "tool",
+    "params_sha256",
+    "mandate",
+    "allowed",
+    "reason",
+    "tainted",
+    "human_approved",
+    "prev",
+    "sig"
+  ],
+  "properties": {
+    "seq": { "type": "integer", "minimum": 1 },
+    "time": { "type": "string", "format": "date-time" },
+    "tool": { "type": "string" },
+    "params_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Hex SHA-256 of the JSON object of parameters. Map keys are sorted by encoding/json."
+    },
+    "mandate": {
+      "type": "string",
+      "description": "ID of the mandate the agent presented. Empty when the call had no mandate."
+    },
+    "allowed": { "type": "boolean" },
+    "reason": { "type": "string" },
+    "tainted": { "type": "boolean" },
+    "human_approved": { "type": "boolean" },
+    "prev": {
+      "type": "string",
+      "description": "Hash of the previous receipt, or empty for the first."
+    },
+    "sig": {
+      "type": "string",
+      "contentEncoding": "base64",
+      "description": "Ed25519 signature by the gateway key, over the hex hash of the receipt with sig removed."
+    }
+  }
+}

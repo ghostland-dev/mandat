@@ -25,7 +25,10 @@ An agent does not call tools directly. Every call goes through a gateway that re
 
 The documentation site is rebuilt on every push to `main` from these pages and from the Go doc comments:
 
-- [Overview and API](https://ghostland-dev.github.io/mandat/)
+- [Overview](https://ghostland-dev.github.io/mandat/)
+- [Architecture](https://ghostland-dev.github.io/mandat/architecture/)
+- [Schemas](https://ghostland-dev.github.io/mandat/schemas/)
+- [Console](https://ghostland-dev.github.io/mandat/console/)
 - [API reference](https://ghostland-dev.github.io/mandat/api/) (generated)
 - [Article](docs/ARTICLE.md)
 - [Roadmap](docs/ROADMAP.md)

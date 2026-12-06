@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ghostland-dev/mandat/schemas/mandate.schema.json",
+  "title": "Mandate",
+  "description": "An Ed25519-signed mandate. encoding/json omits empty omitempty fields. The signature is over the exact JSON of body, not over this schema.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["body", "sig"],
+  "properties": {
+    "body": { "$ref": "#/$defs/body" },
+    "sig": {
+      "type": "string",
+      "contentEncoding": "base64",
+      "description": "Ed25519 signature (64 bytes) over the JSON encoding of body."
+    }
+  },
+  "$defs": {
+    "body": {
+      "title": "Mandate body",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "tool", "not_after", "allow_tainted"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Random identifier. Also the key for the use quota."
+        },
+        "subject": {
+          "type": "string",
+          "description": "Who the mandate is for. Omitted when empty."
+        },
+        "tool": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Tool name, or * for any tool. A child cannot widen this."
+        },
+        "constraints": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/constraint" }
+        },
+        "not_after": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Expiry, UTC, truncated to one second."
+        },
+        "max_uses": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Use quota. Omitted when unlimited."
+        },
+        "allow_tainted": {
+          "type": "boolean",
+          "description": "When false, a tainted session needs a human. A child cannot clear a parent's false."
+        },
+        "delegate_key": {
+          "type": "string",
+          "contentEncoding": "base64",
+          "description": "Ed25519 public key allowed to sign a child mandate. Omitted when delegation is forbidden."
+        },
+        "parent": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Hex SHA-256 of the parent mandate (body and signature). Omitted on a root."
+        }
+      }
+    },
+    "constraint": {
+      "title": "Constraint",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["param"],
+      "properties": {
+        "param": { "type": "string", "minLength": 1 },
+        "one_of": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Exact string match. Preferred for identifiers."
+        },
+        "suffixes": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Case-insensitive string suffix. Combined with one_of by OR."
+        },
+        "max": {
+          "type": "number",
+          "description": "Inclusive upper bound for a number parameter."
+        }
+      }
+    }
+  }
+}

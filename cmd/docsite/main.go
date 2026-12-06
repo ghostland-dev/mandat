@@ -13,6 +13,7 @@ package main
 
 import (
 	"bytes"
+	_ "embed"
 	"flag"
 	"fmt"
 	"go/ast"
@@ -28,6 +29,12 @@ import (
 	"sort"
 	"strings"
 )
+
+//go:embed assets/style.css
+var styleCSS []byte
+
+//go:embed assets/site.js
+var siteJS []byte
 
 func main() {
 	out := flag.String("o", "site", "output directory")
@@ -47,15 +54,15 @@ func fatal(err error) {
 }
 
 func build(root, out string) error {
-	readme, err := os.ReadFile(filepath.Join(root, "README.md"))
-	if err != nil {
-		return err
-	}
 	api, err := renderAPI(root)
 	if err != nil {
 		return err
 	}
 	demo, err := runDemo(root)
+	if err != nil {
+		return err
+	}
+	schemas, err := schemasPage(root)
 	if err != nil {
 		return err
 	}
@@ -71,7 +78,10 @@ func build(root, out string) error {
 		dir, title, key, body string
 		depth                 int
 	}{
-		{"", "Mandat", "overview", rewriteDocLinks(mdToHTML(string(readme))), 0},
+		{"", "Mandat", "overview", homePage(), 0},
+		{"architecture", "Architecture", "architecture", architecturePage(), 1},
+		{"schemas", "Schemas", "schemas", schemas, 1},
+		{"console", "Console", "console", consolePage(), 1},
 		{"api", "API reference", "api", api, 1},
 		{"article", "Article", "article", markdownPage(root, "docs/ARTICLE.md"), 1},
 		{"roadmap", "Roadmap", "roadmap", markdownPage(root, "docs/ROADMAP.md"), 1},
@@ -96,7 +106,10 @@ func build(root, out string) error {
 	if err := os.WriteFile(filepath.Join(out, "404.html"), []byte(notFound), 0o644); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(out, "assets", "style.css"), []byte(stylesheet), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(out, "assets", "style.css"), styleCSS, 0o644); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(out, "assets", "site.js"), siteJS, 0o644); err != nil {
 		return err
 	}
 	return os.WriteFile(filepath.Join(out, "favicon.svg"), []byte(favicon), 0o644)
@@ -386,27 +399,42 @@ type navLink struct {
 	key, label, href string
 }
 
-func navLinks(depth int) []navLink {
+type navGroup struct {
+	label string
+	links []navLink
+}
+
+func navGroups(depth int) []navGroup {
 	prefix := strings.Repeat("../", depth)
-	return []navLink{
-		{"overview", "Overview", prefix + "index.html"},
-		{"api", "API", prefix + "api/"},
-		{"article", "Article", prefix + "article/"},
-		{"roadmap", "Roadmap", prefix + "roadmap/"},
-		{"threat", "Threat model", prefix + "threat-model/"},
-		{"demo", "Demo", prefix + "demo/"},
+	return []navGroup{
+		{"Product", []navLink{
+			{"overview", "Overview", prefix + "index.html"},
+			{"architecture", "Architecture", prefix + "architecture/"},
+			{"schemas", "Schemas", prefix + "schemas/"},
+			{"console", "Console", prefix + "console/"},
+		}},
+		{"Reference", []navLink{
+			{"api", "API", prefix + "api/"},
+			{"demo", "Demo", prefix + "demo/"},
+			{"article", "Article", prefix + "article/"},
+			{"threat", "Threat model", prefix + "threat-model/"},
+			{"roadmap", "Roadmap", prefix + "roadmap/"},
+		}},
 	}
 }
 
 func renderHTML(title, key string, depth int, sha, body string) string {
 	prefix := strings.Repeat("../", depth)
 	var nav strings.Builder
-	for _, link := range navLinks(depth) {
-		current := ""
-		if link.key == key {
-			current = ` aria-current="page"`
+	for _, group := range navGroups(depth) {
+		fmt.Fprintf(&nav, `<p class="nav-label">%s</p>`, html.EscapeString(group.label))
+		for _, link := range group.links {
+			current := ""
+			if link.key == key {
+				current = ` aria-current="page"`
+			}
+			fmt.Fprintf(&nav, `<a class="nav-link" href="%s"%s>%s</a>`, html.EscapeString(link.href), current, html.EscapeString(link.label))
 		}
-		fmt.Fprintf(&nav, `<a href="%s"%s>%s</a>`, html.EscapeString(link.href), current, html.EscapeString(link.label))
 	}
 	stamp := "Generated from source on every push to main."
 	if sha != "" {
@@ -428,24 +456,33 @@ func renderHTML(title, key string, depth int, sha, body string) string {
 <link rel="stylesheet" href="` + prefix + `assets/style.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,640&family=IBM+Plex+Mono:wght@400;500&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
 </head>
-<body>
+<body class="page-` + html.EscapeString(key) + `">
 <a class="skip" href="#content">Skip to content</a>
-<header class="top">
-  <a class="brand" href="` + prefix + `index.html"><span class="seal" aria-hidden="true">M</span> Mandat</a>
-  <nav class="site-nav" aria-label="Documentation">` + nav.String() + `</nav>
-</header>
-<main id="content">
+<div class="backdrop" hidden></div>
+<aside id="sidebar" class="sidebar">
+  <a class="brand" href="` + prefix + `index.html"><span class="seal" aria-hidden="true">M</span><span><strong>Mandat</strong><small>Verifiable permissions</small></span></a>
+  <nav aria-label="Documentation">` + nav.String() + `</nav>
+  <p class="side-foot">Developed by <a href="https://github.com/ghostland-dev">Ismail MOUYAHADA</a></p>
+</aside>
+<div class="frame">
+  <header class="topbar">
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="sidebar">Menu</button>
+    <p class="topbar-title">Mandat</p>
+    <a class="topbar-link" href="https://github.com/ghostland-dev/mandat">Source</a>
+  </header>
+  <main id="content">
 ` + body + `
-</main>
-<footer>
-  <p>Developed by <a href="https://github.com/ghostland-dev">Ismail MOUYAHADA</a>.
-  <a href="https://www.ismail-mouyahada.com">ismail-mouyahada.com</a>.
-  <a href="https://github.com/ghostland-dev/mandat">Source</a>.
-  <a href="https://github.com/ghostland-dev/mandat/blob/main/LICENSE">Apache License 2.0</a>.</p>
-  <p>` + html.EscapeString(stamp) + ` Prototype, not audited.</p>
-</footer>
+  </main>
+  <footer class="site">
+    <p>Developed by <a href="https://github.com/ghostland-dev">Ismail MOUYAHADA</a>.
+    <a href="https://www.ismail-mouyahada.com">ismail-mouyahada.com</a>.
+    <a href="https://github.com/ghostland-dev/mandat/blob/main/LICENSE">Apache License 2.0</a>.</p>
+    <p>` + html.EscapeString(stamp) + ` Prototype, not audited.</p>
+  </footer>
+</div>
+<script src="` + prefix + `assets/site.js"></script>
 </body>
 </html>
 `
@@ -456,180 +493,4 @@ const favicon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
   <circle cx="16" cy="16" r="11.5" fill="none" stroke="#f3efe6" stroke-width="1.2"/>
   <text x="16" y="21" text-anchor="middle" font-family="Georgia, serif" font-size="14" fill="#f3efe6">M</text>
 </svg>
-`
-
-const stylesheet = `:root {
-  --paper: #f3efe6;
-  --ink: #1c1915;
-  --muted: #5e584e;
-  --line: #ddd4c4;
-  --seal: #8f2d2d;
-  --seal-dark: #6e2222;
-  --card: #fffdf8;
-  --code: #211e1a;
-  --code-fg: #f6f1e7;
-  --link: #7a2a2a;
-}
-* { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
-body {
-  margin: 0;
-  background:
-    radial-gradient(1200px 400px at 10% -10%, rgba(143, 45, 45, 0.08), transparent 50%),
-    var(--paper);
-  color: var(--ink);
-  font-family: "Source Sans 3", "Segoe UI", sans-serif;
-  font-size: 1.0625rem;
-  line-height: 1.65;
-}
-.skip {
-  position: absolute;
-  left: 0.5rem;
-  top: -3rem;
-  background: var(--ink);
-  color: var(--paper);
-  padding: 0.4rem 0.7rem;
-}
-.skip:focus { top: 0.5rem; }
-.top {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem 1.25rem;
-  padding: 0.75rem 1.25rem;
-  background: rgba(243, 239, 230, 0.92);
-  border-bottom: 1px solid var(--line);
-  backdrop-filter: blur(8px);
-}
-.brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.55rem;
-  color: var(--ink);
-  text-decoration: none;
-  font-family: Fraunces, Georgia, serif;
-  font-weight: 640;
-  font-size: 1.25rem;
-  letter-spacing: -0.02em;
-}
-.seal {
-  display: inline-grid;
-  place-items: center;
-  width: 1.7rem;
-  height: 1.7rem;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #c45c5c, var(--seal) 42%, var(--seal-dark));
-  color: #f6f1e7;
-  font-family: Fraunces, Georgia, serif;
-  font-size: 0.85rem;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
-}
-.site-nav { display: flex; flex-wrap: wrap; gap: 0.35rem 0.9rem; }
-.site-nav a {
-  color: var(--ink);
-  text-decoration: none;
-  font-size: 0.95rem;
-}
-.site-nav a[aria-current="page"] {
-  color: var(--seal);
-  text-decoration: underline;
-  text-underline-offset: 0.25rem;
-}
-main {
-  max-width: 46rem;
-  margin: 0 auto;
-  padding: 2.25rem 1.25rem 4rem;
-}
-main:has(.toc) { max-width: 52rem; }
-h1, h2, h3 {
-  font-family: Fraunces, Georgia, serif;
-  font-weight: 560;
-  letter-spacing: -0.02em;
-  line-height: 1.2;
-}
-h1 { font-size: 2.4rem; margin: 0 0 0.6rem; }
-h2 { font-size: 1.55rem; margin-top: 2.2rem; }
-h3 { font-size: 1.15rem; margin-top: 1.4rem; }
-a { color: var(--link); }
-p, li { hyphens: auto; }
-.lede, .meta { color: var(--muted); }
-img { height: 1.25rem; margin: 0 0.15rem 0.15rem 0; vertical-align: middle; }
-blockquote {
-  margin: 1.25rem 0;
-  padding: 0.15rem 0 0.15rem 1rem;
-  border-left: 3px solid var(--seal);
-  color: var(--muted);
-}
-hr { border: 0; border-top: 1px solid var(--line); margin: 2rem 0; }
-code {
-  font-family: "IBM Plex Mono", ui-monospace, monospace;
-  font-size: 0.86em;
-}
-p code, li code, td code {
-  background: rgba(33, 30, 26, 0.06);
-  padding: 0.05rem 0.28rem;
-  border-radius: 0.25rem;
-}
-pre {
-  background: var(--code);
-  color: var(--code-fg);
-  padding: 1rem 1.05rem;
-  overflow-x: auto;
-  border-radius: 0.45rem;
-  line-height: 1.5;
-}
-pre code { font-size: 0.84rem; }
-.sig { background: var(--card); color: var(--ink); border: 1px solid var(--line); }
-.table-wrap { overflow-x: auto; margin: 1rem 0 1.4rem; }
-table { width: 100%; border-collapse: collapse; font-size: 0.98rem; }
-th, td {
-  text-align: left;
-  vertical-align: top;
-  padding: 0.55rem 0.55rem 0.55rem 0;
-  border-bottom: 1px solid var(--line);
-}
-th { font-size: 0.82rem; letter-spacing: 0.03em; text-transform: uppercase; color: var(--muted); }
-.toc {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem 0.85rem;
-  padding: 0.8rem 0 1rem;
-  margin: 0.5rem 0 1.5rem;
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-}
-.toc a {
-  font-family: "IBM Plex Mono", ui-monospace, monospace;
-  font-size: 0.75rem;
-  text-decoration: none;
-}
-.symbol { scroll-margin-top: 4.5rem; }
-.method { margin-left: 0.25rem; }
-.example { margin: 1rem 0 1.4rem; }
-.example-label {
-  margin: 0.6rem 0 0.3rem;
-  color: var(--muted);
-  font-size: 0.85rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-.output { background: #2a2622; }
-input[type="checkbox"] { accent-color: var(--seal); }
-footer {
-  max-width: 52rem;
-  margin: 0 auto;
-  padding: 1.25rem 1.25rem 2.5rem;
-  border-top: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 0.92rem;
-}
-footer p { margin: 0.3rem 0; }
-@media (max-width: 640px) {
-  h1 { font-size: 1.85rem; }
-  main { padding: 1.4rem 1rem 3rem; }
-  .top { padding: 0.65rem 0.85rem; }
-}
 `

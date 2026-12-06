@@ -1,0 +1,15 @@
+{
+  "body": {
+    "id": "9f2c1ab04e77d813",
+    "subject": "agent-assistant",
+    "tool": "send_email",
+    "constraints": [
+      { "param": "to", "suffixes": ["@acme.com"] }
+    ],
+    "not_after": "2026-12-06T18:00:00Z",
+    "max_uses": 5,
+    "allow_tainted": false,
+    "delegate_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+  },
+  "sig": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+}

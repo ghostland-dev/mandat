@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ghostland-dev/mandat/schemas/request.schema.json",
+  "title": "Request",
+  "description": "Logical shape of a tool call presented to the gateway. The Go Request type is in memory and has no json tags. This schema documents the fields, it is not a wire format.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["tool", "params"],
+  "properties": {
+    "tool": { "type": "string", "minLength": 1 },
+    "params": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "String parameters are checked with one_of or suffixes. Number parameters are checked with max."
+    },
+    "session": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tainted"],
+      "properties": {
+        "tainted": {
+          "type": "boolean",
+          "description": "Sticky. Once untrusted data has been ingested, this stays true."
+        },
+        "sources": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Labels recorded by Session.Ingest. Not consulted by the decision, only stored."
+        }
+      }
+    }
+  }
+}
